@@ -5,11 +5,33 @@
 #include "rt64_interpreter.h"
 
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
 
 //#define DUMP_DISPLAY_LISTS
 
 namespace RT64 {
     static FILE *displayListFp = nullptr;
+
+    static bool wr64_dl_trace_enabled() {
+        static const bool enabled = std::getenv("WR64_DL_TRACE") != nullptr;
+        return enabled;
+    }
+
+    static void wr64_trace_hle_dl(uint32_t displayListAddress, const DisplayList *base, const DisplayList *dl, uint8_t opCode, bool hasFunction, uint32_t ucode) {
+        if (!wr64_dl_trace_enabled()) {
+            return;
+        }
+
+        static uint32_t commandCount = 0;
+        commandCount++;
+        if (commandCount <= 160 || (commandCount % 1000) == 0) {
+            const uintptr_t offset = reinterpret_cast<const uint8_t *>(dl) - reinterpret_cast<const uint8_t *>(base);
+            fprintf(stderr,
+                "[wr64-dl] #%u addr=0x%08X op=0x%02X has_func=%u ucode=%u w0=0x%08X w1=0x%08X\n",
+                commandCount, displayListAddress + uint32_t(offset), opCode, hasFunction ? 1 : 0, ucode, dl->w0, dl->w1);
+        }
+    }
 
     // Interpreter
 
@@ -177,6 +199,7 @@ namespace RT64 {
             }
             else {
                 func = hleGBI->map[opCode];
+                wr64_trace_hle_dl(dlStartAdddress, dlStart, dl, opCode, func != nullptr, uint32_t(hleGBI->ucode));
 
 #       ifdef DUMP_DISPLAY_LISTS
                 RT64_LOG_PRINTF("0x%08X 0x%08X", dl->w0, dl->w1);

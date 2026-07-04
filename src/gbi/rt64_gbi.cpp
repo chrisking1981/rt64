@@ -6,6 +6,7 @@
 
 #include <cassert>
 #include <cinttypes>
+#include <cstdlib>
 
 #include "rt64_gbi_extended.h"
 #include "rt64_gbi_f3d.h"
@@ -23,6 +24,11 @@
 #define GBI_UNKNOWN_HASH_NUMB 0xFFFFFFFFFFFFFFFFULL
 
 namespace RT64 {
+    static bool wr64_gbi_trace_enabled() {
+        static const bool enabled = std::getenv("WR64_GBI_TRACE") != nullptr;
+        return enabled;
+    }
+
     // DisplayList
 
     DisplayList::DisplayList() {
@@ -425,6 +431,8 @@ namespace RT64 {
         for (uint32_t i = 0; i < textSegments.size(); i++) {
             hashSegment(i, textSegments[i], textSegmentIndex);
         }
+        const uint64_t textHash = rdramHash;
+        const uint32_t textHashed = rdramHashed;
 
         int32_t dataSegmentIndex = -1;
         XXH3_64bits_reset(&xxh3);
@@ -433,6 +441,14 @@ namespace RT64 {
         rdramHash = 0;
         for (uint32_t i = 0; i < dataSegments.size(); i++) {
             hashSegment(i, dataSegments[i], dataSegmentIndex);
+        }
+        const uint64_t dataHash = rdramHash;
+        const uint32_t dataHashed = rdramHashed;
+
+        if (wr64_gbi_trace_enabled()) {
+            fprintf(stderr,
+                "[wr64-gbi] text=0x%08X data=0x%08X text_hash=0x%016" PRIX64 " text_len=0x%X text_index=%d data_hash=0x%016" PRIX64 " data_len=0x%X data_index=%d\n",
+                textAddress, dataAddress, textHash, textHashed, textSegmentIndex, dataHash, dataHashed, dataSegmentIndex);
         }
 
         if (textSegmentIndex < 0 || dataSegmentIndex < 0) {
@@ -457,6 +473,12 @@ namespace RT64 {
         if (matchingInstance == nullptr) {
             fprintf(stderr, "Unable to find a GBI that is shared between the text and data segment. Is the GBI database configured incorrectly?\n");
             return nullptr;
+        }
+
+        if (wr64_gbi_trace_enabled()) {
+            fprintf(stderr,
+                "[wr64-gbi] selected=\"%s\" ucode=%u text_index=%d data_index=%d\n",
+                matchingInstance->name, uint32_t(matchingInstance->ucode), textSegmentIndex, dataSegmentIndex);
         }
 
         GBI &gbi = gbiCache[uint32_t(matchingInstance->ucode)];
